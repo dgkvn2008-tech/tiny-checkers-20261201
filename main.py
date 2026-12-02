@@ -141,7 +141,7 @@ def post(p,b):
    C.close();C=None
    if t:raise
 if __name__=='__main__':
- sp=0;TOT=1.3e7;TK=[0]
+ sp=0;TOT=9e6;TK=[0]
  while 1:
   g=post('/game',{})
   if g['status']=='done':break
@@ -155,7 +155,7 @@ if __name__=='__main__':
     if ch in'BW':K|=q
    u=sd=='b';m,o=(B,W)if u else(W,B)
    lm=g['legal_moves'];ch=[apply(m,o,K,u,x)for x in lm]
-   lim=max(5000,min(200000,(TOT-sp)/(30*(25-g['game']))))if g['clock_left_ms']>4e4 else 2000
+   lim=max(5000,min(200000,(TOT-sp)/(30*(25-g['game']))))if g['clock_left_ms']>25e3 else 2000
    t0=__import__('time').perf_counter();i=think(m,o,K,u,int(c),ch,lim);sp+=N;t1=__import__('time').perf_counter();TK[0]+=t1-t0
    g=post('/move',{'game':g['game'],'move':lm[i]})
   print(g['game'],g['outcome'],g['reason'],sp,TK,g.get('clock_left_ms'),file=__import__('sys').stderr)
