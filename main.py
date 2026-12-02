@@ -1,4 +1,4 @@
-import os,json,http.client as hc
+import os,json,socket,http.client as hc
 from urllib.parse import urlsplit
 # 36-bit ghost layout: square p=r*4+f//2 sits at bit q=p+(r+1)//2; neighbours are +-4,+-5
 Q=[p+(p//4+1)//2 for p in range(32)]
@@ -130,13 +130,13 @@ def post(p,b):
  global C
  for t in(0,1):
   try:
-   if not C:z=urlsplit(os.environ['MAKEFUN_ENV_URL']);C=hc.HTTPConnection(z.hostname,z.port or 80)
+   if not C:z=urlsplit(os.environ['MAKEFUN_ENV_URL']);C=hc.HTTPConnection(socket.gethostbyname(z.hostname),z.port or 80)
    C.request('POST',p,json.dumps(b),{'content-type':'application/json'});return json.load(C.getresponse())
   except(OSError,hc.HTTPException):
    C.close();C=None
    if t:raise
 if __name__=='__main__':
- sp=0;TOT=2e7
+ sp=0;TOT=2e7;TK=[0]
  while 1:
   g=post('/game',{})
   if g['status']=='done':break
@@ -151,6 +151,6 @@ if __name__=='__main__':
    u=sd=='b';m,o=(B,W)if u else(W,B)
    lm=g['legal_moves'];ch=[apply(m,o,K,u,x)for x in lm]
    lim=max(5000,min(200000,(TOT-sp)/(30*(25-g['game']))))
-   i=think(m,o,K,u,int(c),ch,lim);sp+=N
+   t0=__import__('time').perf_counter();i=think(m,o,K,u,int(c),ch,lim);sp+=N;t1=__import__('time').perf_counter();TK[0]+=t1-t0
    g=post('/move',{'game':g['game'],'move':lm[i]})
-  print(g['game'],g['outcome'],g['reason'],sp,file=__import__('sys').stderr)
+  print(g['game'],g['outcome'],g['reason'],sp,TK,g.get('clock_left_ms'),file=__import__('sys').stderr)
