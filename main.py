@@ -1,4 +1,5 @@
-import os,json,urllib.request as U
+import os,json,http.client as hc
+from urllib.parse import urlsplit
 # 36-bit ghost layout: square p=r*4+f//2 sits at bit q=p+(r+1)//2; neighbours are +-4,+-5
 Q=[p+(p//4+1)//2 for p in range(32)]
 BD=sum(1<<q for q in Q)
@@ -29,20 +30,33 @@ def gen(m,o,k,u):
    b=t&-t;t^=b;s=sh(b,-d)
    R.append((m^s^b,o,k^s^b)if s&k else(m^s^b,o,k|b&cr))
  return R,0
-# eval terms: (mask for the side moving up, weight); down side uses mirrored mask
 def mir(x):return int(bin(x|1<<36)[3:][::-1],2)
-TM=[(ROW[r],w)for r,w in((2,3),(3,6),(4,10),(5,15),(6,21))]+[(1<<Q[1]|1<<Q[2],8),(sum(1<<Q[i] for i in(13,14,17,18)),4)]
-TM=[(a,mir(a),w)for a,w in TM]
-KC=sum(1<<Q[i] for i in(9,10,13,14,17,18,21,22));KE=sum(1<<Q[i] for i in(0,3,28,31))
+def P(*a):return sum(1<<Q[i]for i in a)
+# eval terms for men: (mask as the side moving up, the same for the side moving down, weight)
+TM=[(a,mir(a),w)for a,w in[(ROW[2],3),(ROW[3],6),(ROW[4],10),(ROW[5],15),(ROW[6],21),(P(1,2),8),(P(3),3),(P(13,14,17,18),4)]]
+KC=P(9,10,13,14,17,18,21,22);KE=ROW[0]|ROW[7]|P(8,16,24,7,15,23)
+XY={1<<q:(p//4,(p%4)*2+p//4%2)for p,q in enumerate(Q)}
+def bits(x):
+ while x:b=x&-x;x^=b;yield b
 def ev(m,o,k,u):
- mm=m&~k;om=o&~k;mk=m&k;ok=o&k
+ mm=m&~k;om=o&~k;mk=m&k;ok=o&k;e=BD&~(m|o)
  nm=mm.bit_count();no=om.bit_count();km=mk.bit_count();ko=ok.bit_count()
- mat=100*(nm-no)+135*(km-ko)
- s=mat+mat*(24-nm-no-km-ko)//48
+ mat=100*(nm-no)+140*(km-ko);n=nm+no+km+ko
+ s=mat+mat*(24-n)//40
  for a,b,w in TM:s+=w*((mm&(a if u else b)).bit_count()-(om&(b if u else a)).bit_count())
- s+=6*((mk&KC).bit_count()-(ok&KC).bit_count())-6*((mk&KE).bit_count()-(ok&KE).bit_count())
+ s+=5*((mk&KC).bit_count()-(ok&KC).bit_count())-5*((mk&KE).bit_count()-(ok&KE).bit_count())
+ # mobility: empty squares my pieces can step to
+ f,g=(4,5)if u else(-4,-5)
+ s+=2*((sh(m,f)|sh(m,g)|sh(mk,-f)|sh(mk,-g))&e).bit_count()-2*((sh(o,-f)|sh(o,-g)|sh(ok,f)|sh(ok,g))&e).bit_count()
+ if n<9 and mat:
+  # mop-up: the side ahead brings its kings next to the other side's pieces
+  A,Bm=(mk,o)if mat>0 else(ok,m);t=0
+  for x in bits(A):
+   r,c=XY[x]
+   for y in bits(Bm):r2,c2=XY[y];t+=max(abs(r-r2),abs(c-c2))
+  s-=t*(1 if mat>0 else-1)*2
  return s
-M=10**6;T={};N=0;L=0
+M=10**6;T={};H={};N=0;L=0
 class X(Exception):pass
 def S(m,o,k,u,d,a,b,c,p):
  global N
@@ -52,33 +66,42 @@ def S(m,o,k,u,d,a,b,c,p):
  R,cp=gen(m,o,k,u)
  if not R:return p-M
  if d<=0 and not cp:return ev(m,o,k,u)
- if len(R)==1 and p:d+=1
+ if len(R)==1:d+=1
  key=(m,o,k,u,c>20 and c);e=T.get(key);bi=0
  if e:
   ed,fl,sc,bi=e
   if ed>=d and(fl==0 or fl>0 and sc>=b or fl<0 and sc<=a):return sc
-  R.sort(key=lambda x:x!=bi)
- a0=a;best=-M;bj=0
+ if len(R)>1:R.sort(key=lambda x:(x[0]!=bi,-H.get(x[0]^m,0)))
+ a0=a;best=-M;bj=0;nc=0 if cp else c+1
  for i,(m2,o2,k2)in enumerate(R):
-  v=-S(o2,m2,k2,not u,d-1,-b,-a,0 if cp else c+1,p+1)
+  if i:
+   v=-S(o2,m2,k2,not u,d-1,-a-1,-a,nc,p+1)
+   if a<v<b:v=-S(o2,m2,k2,not u,d-1,-b,-v,nc,p+1)
+  else:v=-S(o2,m2,k2,not u,d-1,-b,-a,nc,p+1)
   if v>best:
-   best=v;bj=R[i]
+   best=v;bj=m2
    if v>a:
     a=v
-    if a>=b:break
+    if a>=b:
+     if not cp:H[m2^m]=H.get(m2^m,0)+d*d
+     break
  T[key]=(d,0 if a0<best<b else(1 if best>=b else-1),best,bj)
  return best
 def think(m,o,k,u,c,ch,lim):
  global N,L
  N=0;L=lim;bm=0
  if len(ch)<2:return 0
- if len(T)>5e5:T.clear()
+ if len(T)>4e5:T.clear()
+ H.clear()
  try:
   for d in range(1,60):
-   a=-M;cur=bm;bv=-M
+   a=-M;cur=bm
    for i in [bm]+[i for i in range(len(ch))if i!=bm]:
-    m2,o2,k2,cp=ch[i]
-    v=-S(o2,m2,k2,not u,d-1,-M,-a,0 if cp else c+1,1)
+    m2,o2,k2,cp=ch[i];nc=0 if cp else c+1
+    if a>-M:
+     v=-S(o2,m2,k2,not u,d-1,-a-1,-a,nc,1)
+     if v>a:v=-S(o2,m2,k2,not u,d-1,-M,-v,nc,1)
+    else:v=-S(o2,m2,k2,not u,d-1,-M,M,nc,1)
     if v>a:a=v;cur=i
    bm=cur
    if a>M-999:break
@@ -94,7 +117,16 @@ def apply(m,o,k,u,mv):
  m=m^s^b
  k=k^s^b if s&k else k|b&ROW[7 if u else 0]
  return m,o,k,cp
-def post(p,b):return json.load(U.urlopen(U.Request(os.environ['MAKEFUN_ENV_URL']+p,json.dumps(b).encode(),{'content-type':'application/json'})))
+C=None
+def post(p,b):
+ global C
+ for t in(0,1):
+  try:
+   if not C:z=urlsplit(os.environ['MAKEFUN_ENV_URL']);C=hc.HTTPConnection(z.hostname,z.port or 80)
+   C.request('POST',p,json.dumps(b),{'content-type':'application/json'});return json.load(C.getresponse())
+  except(OSError,hc.HTTPException):
+   C.close();C=None
+   if t:raise
 if __name__=='__main__':
  sp=0;TOT=1.2e7
  while 1:
@@ -113,3 +145,4 @@ if __name__=='__main__':
    lim=max(5000,min(200000,(TOT-sp)/(30*(25-g['game']))))
    i=think(m,o,K,u,int(c),ch,lim);sp+=N
    g=post('/move',{'game':g['game'],'move':lm[i]})
+  print(g['game'],g['outcome'],g['reason'],sp,file=__import__('sys').stderr)
