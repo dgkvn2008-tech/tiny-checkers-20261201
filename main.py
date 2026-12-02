@@ -7,33 +7,39 @@ ROW=[sum(1<<Q[r*4+c] for c in range(4)) for r in range(8)]
 AL=(4,5,-4,-5)
 def sh(x,d):return(x<<d if d>0 else x>>-d)&BD
 def J(s,kg,m,o,k,ds,cr,R,c):
- f=0
+ f=0;E=BD&~(m|o)
  for d in ds:
-  a=sh(s,d)
-  if a&o:
-   b=sh(a,d)
-   if b and not b&(m|o):
-    f=1;m2=m^s^b;o2=o^a;k2=k&~a
-    if kg:J(b,1,m2,o2,k2^s^b,ds,cr,R,1)
-    elif b&cr:R.append((m2,o2,k2|b))
-    else:J(b,0,m2,o2,k2,ds,cr,R,1)
+  if d>0:a=s<<d;b=a<<d
+  else:a=s>>-d;b=a>>-d
+  if a&o and b&E:
+   f=1;m2=m^s^b;o2=o^a;k2=k&~a
+   if kg:J(b,1,m2,o2,k2^s^b,ds,cr,R,1)
+   elif b&cr:R.append((m2,o2,k2|b))
+   else:J(b,0,m2,o2,k2,ds,cr,R,1)
  if c and not f:R.append((m,o,k))
+def caps(m,o,k,u):
+ e=BD&~(m|o);mk=m&k
+ if u:j=((e>>4&o)>>4|(e>>5&o)>>5)&m|((e<<4&o)<<4|(e<<5&o)<<5)&mk;fw=(4,5);cr=ROW[7]
+ else:j=((e>>4&o)>>4|(e>>5&o)>>5)&mk|((e<<4&o)<<4|(e<<5&o)<<5)&m;fw=(-4,-5);cr=ROW[0]
+ R=[]
+ while j:s=j&-j;j^=s;J(s,s&k,m,o,k,AL if s&k else fw,cr,R,0)
+ return R
+def quiet(m,o,k,u):
+ e=BD&~(m|o);mk=m&k;R=[];A=R.append
+ Up,Dn,cr=(m,mk,ROW[7])if u else(mk,m,ROW[0])
+ for d in(4,5):
+  t=Up<<d&e
+  while t:b=t&-t;t^=b;s=b>>d;A((m^s^b,o,k^s^b)if s&k else(m^s^b,o,k|b&cr))
+  t=Dn>>d&e
+  while t:b=t&-t;t^=b;s=b<<d;A((m^s^b,o,k^s^b)if s&k else(m^s^b,o,k|b&cr))
+ return R
 def gen(m,o,k,u):
- fw=(4,5)if u else(-4,-5);cr=ROW[7]if u else ROW[0];e=BD&~(m|o);R=[];j=0
- for d in AL:j|=sh(sh(e,-d)&o,-d)&(m if d in fw else m&k)
- while j:
-  s=j&-j;j^=s;J(s,s&k,m,o,k,AL if s&k else fw,cr,R,0)
- if R:return R,1
- for d in AL:
-  t=sh(m if d in fw else m&k,d)&e
-  while t:
-   b=t&-t;t^=b;s=sh(b,-d)
-   R.append((m^s^b,o,k^s^b)if s&k else(m^s^b,o,k|b&cr))
- return R,0
+ R=caps(m,o,k,u)
+ return(R,1)if R else(quiet(m,o,k,u),0)
 def mir(x):return int(bin(x|1<<36)[3:][::-1],2)
 def P(*a):return sum(1<<Q[i]for i in a)
 # eval terms for men: (mask as the side moving up, the same for the side moving down, weight)
-TM=[(a,mir(a),w)for a,w in[(ROW[2],3),(ROW[3],6),(ROW[4],10),(ROW[5],15),(ROW[6],21),(P(1,2),8),(P(3),3),(P(13,14,17,18),4)]]
+TU=[(a,mir(a),w)for a,w in[(ROW[2],3),(ROW[3],6),(ROW[4],10),(ROW[5],15),(ROW[6],21),(P(1,2),8),(P(3),3),(P(13,14,17,18),4)]];TD=[(b,a,w)for a,b,w in TU]
 KC=P(9,10,13,14,17,18,21,22);KE=ROW[0]|ROW[7]|P(8,16,24,7,15,23)
 XY={1<<q:(p//4,(p%4)*2+p//4%2)for p,q in enumerate(Q)}
 def bits(x):
@@ -43,11 +49,11 @@ def ev(m,o,k,u):
  nm=mm.bit_count();no=om.bit_count();km=mk.bit_count();ko=ok.bit_count()
  mat=100*(nm-no)+140*(km-ko);n=nm+no+km+ko
  s=mat+mat*(24-n)//40
- for a,b,w in TM:s+=w*((mm&(a if u else b)).bit_count()-(om&(b if u else a)).bit_count())
+ for a,b,w in(TU if u else TD):s+=w*((mm&a).bit_count()-(om&b).bit_count())
  s+=5*((mk&KC).bit_count()-(ok&KC).bit_count())-5*((mk&KE).bit_count()-(ok&KE).bit_count())
  # mobility: empty squares my pieces can step to
- f,g=(4,5)if u else(-4,-5)
- s+=2*((sh(m,f)|sh(m,g)|sh(mk,-f)|sh(mk,-g))&e).bit_count()-2*((sh(o,-f)|sh(o,-g)|sh(ok,f)|sh(ok,g))&e).bit_count()
+ if u:s+=2*(((m<<4|m<<5|mk>>4|mk>>5)&e).bit_count()-((o>>4|o>>5|ok<<4|ok<<5)&e).bit_count())
+ else:s+=2*(((m>>4|m>>5|mk<<4|mk<<5)&e).bit_count()-((o<<4|o<<5|ok>>4|ok>>5)&e).bit_count())
  if n<9 and mat:
   # mop-up: the side ahead brings its kings next to the other side's pieces
   A,Bm=(mk,o)if mat>0 else(ok,m);t=0
@@ -63,9 +69,11 @@ def S(m,o,k,u,d,a,b,c,p):
  if c>=40:return 0
  N+=1
  if N>L:raise X
- R,cp=gen(m,o,k,u)
- if not R:return p-M
- if d<=0 and not cp:return ev(m,o,k,u)
+ R=caps(m,o,k,u);cp=1
+ if not R:
+  if d<=0:return ev(m,o,k,u)
+  R=quiet(m,o,k,u);cp=0
+  if not R:return p-M
  if len(R)==1:d+=1
  key=(m,o,k,u,c>20 and c);e=T.get(key);bi=0
  if e:
@@ -128,7 +136,7 @@ def post(p,b):
    C.close();C=None
    if t:raise
 if __name__=='__main__':
- sp=0;TOT=1.2e7
+ sp=0;TOT=2e7
  while 1:
   g=post('/game',{})
   if g['status']=='done':break
