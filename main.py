@@ -38,29 +38,35 @@ def gen(m,o,k,u):
  return(R,1)if R else(quiet(m,o,k,u),0)
 def mir(x):return int(bin(x|1<<36)[3:][::-1],2)
 def P(*a):return sum(1<<Q[i]for i in a)
-# eval terms for men: (mask as the side moving up, the same for the side moving down, weight)
-TU=[(a,mir(a),w)for a,w in[(ROW[2],3),(ROW[3],6),(ROW[4],10),(ROW[5],15),(ROW[6],21),(P(1,2),8),(P(3),3),(P(13,14,17,18),4)]];TD=[(b,a,w)for a,b,w in TU]
-KC=P(9,10,13,14,17,18,21,22);KE=ROW[0]|ROW[7]|P(8,16,24,7,15,23)
-XY={1<<q:(p//4,(p%4)*2+p//4%2)for p,q in enumerate(Q)}
+# piece-square tables from the mover's side (p=0 its back rank), non-negative; VM,VK carry the material
+WM=[0,8,8,3]+[0]*4+[3]*4+[6,6,10,10]+[10,14,14,10]+[15]*4+[21]*4+[0]*4
+WM[13]+=4;WM[14]+=4;WM[17]+=4;WM[18]+=4
+WK=[0]*32
+for p in range(32):r=p//4;f=p%4*2+r%2;WK[p]=5+5*(2<=r<=5 and 2<=f<=5)-5*(r in(0,7)or f in(0,7))
+VM=100;VK=135;MB=2;TR=40;MU=2
+def sl(W,n):return[(j,sum(1<<Q[p]for p in range(32)if W[p]>>j&1),sum(1<<Q[31-p]for p in range(32)if W[p]>>j&1))for j in range(n)]
+def setup():
+ global PU,PD,KU,KD
+ PU=sl(WM,7);PD=[(j,b,a)for j,a,b in PU];KU=sl(WK,6);KD=[(j,b,a)for j,a,b in KU]
+setup()
+XY=[(p//4,p%4*2+p//4%2)for p in range(32)]
+DI={1<<Q[a]|1<<Q[b]:max(abs(XY[a][0]-XY[b][0]),abs(XY[a][1]-XY[b][1]))for a in range(32)for b in range(32)if a!=b}
 def bits(x):
  while x:b=x&-x;x^=b;yield b
 def ev(m,o,k,u):
  mm=m&~k;om=o&~k;mk=m&k;ok=o&k;e=BD&~(m|o)
  nm=mm.bit_count();no=om.bit_count();km=mk.bit_count();ko=ok.bit_count()
- mat=100*(nm-no)+140*(km-ko);n=nm+no+km+ko
- s=mat+mat*(24-n)//40
- for a,b,w in(TU if u else TD):s+=w*((mm&a).bit_count()-(om&b).bit_count())
- s+=5*((mk&KC).bit_count()-(ok&KC).bit_count())-5*((mk&KE).bit_count()-(ok&KE).bit_count())
- # mobility: empty squares my pieces can step to
- if u:s+=2*(((m<<4|m<<5|mk>>4|mk>>5)&e).bit_count()-((o>>4|o>>5|ok<<4|ok<<5)&e).bit_count())
- else:s+=2*(((m>>4|m>>5|mk<<4|mk<<5)&e).bit_count()-((o<<4|o<<5|ok>>4|ok>>5)&e).bit_count())
+ mat=VM*(nm-no)+VK*(km-ko);n=nm+no+km+ko
+ s=mat+mat*(24-n)//TR
+ for j,a,b in(PU if u else PD):s+=((mm&a).bit_count()-(om&b).bit_count())<<j
+ if km|ko:
+  for j,a,b in(KU if u else KD):s+=((mk&a).bit_count()-(ok&b).bit_count())<<j
+ if u:s+=MB*(((m<<4|m<<5|mk>>4|mk>>5)&e).bit_count()-((o>>4|o>>5|ok<<4|ok<<5)&e).bit_count())
+ else:s+=MB*(((m>>4|m>>5|mk<<4|mk<<5)&e).bit_count()-((o<<4|o<<5|ok>>4|ok>>5)&e).bit_count())
  if n<9 and mat:
   # mop-up: the side ahead brings its kings next to the other side's pieces
-  A,Bm=(mk,o)if mat>0 else(ok,m);t=0
-  for x in bits(A):
-   r,c=XY[x]
-   for y in bits(Bm):r2,c2=XY[y];t+=max(abs(r-r2),abs(c-c2))
-  s-=t*(1 if mat>0 else-1)*2
+  A,Bm=(mk,o)if mat>0 else(ok,m)
+  s-=MU*sum(DI[x|y]for x in bits(A)for y in bits(Bm))*(1 if mat>0 else-1)
  return s
 M=10**6;T={};H={};N=0;L=0
 class X(Exception):pass
@@ -83,7 +89,8 @@ def S(m,o,k,u,d,a,b,c,p):
  a0=a;best=-M;bj=0;nc=0 if cp else c+1
  for i,(m2,o2,k2)in enumerate(R):
   if i:
-   v=-S(o2,m2,k2,not u,d-1,-a-1,-a,nc,p+1)
+   v=-S(o2,m2,k2,not u,d-2,-a-1,-a,nc,p+1)if i>2 and d>2 and not cp else a+1
+   if v>a:v=-S(o2,m2,k2,not u,d-1,-a-1,-a,nc,p+1)
    if a<v<b:v=-S(o2,m2,k2,not u,d-1,-b,-v,nc,p+1)
   else:v=-S(o2,m2,k2,not u,d-1,-b,-a,nc,p+1)
   if v>best:
