@@ -39,15 +39,13 @@ def gen(m,o,k,u):
 def mir(x):return int(bin(x|1<<36)[3:][::-1],2)
 def P(*a):return sum(1<<Q[i]for i in a)
 # piece-square tables from the mover's side (p=0 its back rank), non-negative; VM,VK carry the material
-WM=[0,8,8,3]+[0]*4+[3]*4+[6,6,10,10]+[10,14,14,10]+[15]*4+[21]*4+[0]*4
-WM[13]+=4;WM[14]+=4;WM[17]+=4;WM[18]+=4
-WK=[0]*32
-for p in range(32):r=p//4;f=p%4*2+r%2;WK[p]=5+5*(2<=r<=5 and 2<=f<=5)-5*(r in(0,7)or f in(0,7))
-VM=100;VK=135;MB=2;TR=40;MU=2
+WM=[0,33,85,75,11,43,46,49,10,12,12,29,17,20,15,45,47,31,19,20,51,48,46,16,46,64,68,49,0,0,0,0]
+WK=[103,34,28,88,25,62,75,107,0,65,70,93,56,84,73,35,71,81,76,77,83,83,70,53,87,85,71,69,78,58,51,29]
+VM=183;VK=244;MB=-1;TR=-23;MU=2
 def sl(W,n):return[(j,sum(1<<Q[p]for p in range(32)if W[p]>>j&1),sum(1<<Q[31-p]for p in range(32)if W[p]>>j&1))for j in range(n)]
 def setup():
  global PU,PD,KU,KD
- PU=sl(WM,7);PD=[(j,b,a)for j,a,b in PU];KU=sl(WK,6);KD=[(j,b,a)for j,a,b in KU]
+ PU=sl(WM,7);PD=[(j,b,a)for j,a,b in PU];KU=sl(WK,7);KD=[(j,b,a)for j,a,b in KU]
 setup()
 XY=[(p//4,p%4*2+p//4%2)for p in range(32)]
 DI={1<<Q[a]|1<<Q[b]:max(abs(XY[a][0]-XY[b][0]),abs(XY[a][1]-XY[b][1]))for a in range(32)for b in range(32)if a!=b}
@@ -143,7 +141,7 @@ def post(p,b):
    C.close();C=None
    if t:raise
 if __name__=='__main__':
- sp=0;TOT=2e7;TK=[0]
+ sp=0;TOT=1.3e7;TK=[0]
  while 1:
   g=post('/game',{})
   if g['status']=='done':break
@@ -157,7 +155,7 @@ if __name__=='__main__':
     if ch in'BW':K|=q
    u=sd=='b';m,o=(B,W)if u else(W,B)
    lm=g['legal_moves'];ch=[apply(m,o,K,u,x)for x in lm]
-   lim=max(5000,min(200000,(TOT-sp)/(30*(25-g['game']))))
+   lim=max(5000,min(200000,(TOT-sp)/(30*(25-g['game']))))if g['clock_left_ms']>4e4 else 2000
    t0=__import__('time').perf_counter();i=think(m,o,K,u,int(c),ch,lim);sp+=N;t1=__import__('time').perf_counter();TK[0]+=t1-t0
    g=post('/move',{'game':g['game'],'move':lm[i]})
   print(g['game'],g['outcome'],g['reason'],sp,TK,g.get('clock_left_ms'),file=__import__('sys').stderr)
