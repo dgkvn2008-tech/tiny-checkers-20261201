@@ -17,4 +17,9 @@ itself. The engine:
 - Deterministic: a fixed node budget per move from a fixed per-trial total,
   never a clock.
 
+Local results (`makefun grade-local --driver process`, practice trial 0, 24
+games against the house engine): Elo 1169 to 1221 across runs (the house seed
+changes per run), every replay matched byte for byte. The readable source
+`engine.py` is not committed (the repository's 8 KB cap); repack it with `makefun compress engine.py --out main.py`.
+
 MIT licensed, see LICENSE.
