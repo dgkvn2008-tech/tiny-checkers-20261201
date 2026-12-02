@@ -3,7 +3,8 @@
 A checkers (English draughts, OpenSpiel rules) engine for the make.fun bounty
 `tiny-checkers-01-run-20261201`, in under 4 KB of Python 3.13 standard library.
 
-`main.py` is a zlib/lzma + base85 packed copy of the engine; it unpacks and runs
+`main.py` is the readable engine source packed with make.fun's
+`makefun compress` (an LZMA stream in a small stub); it unpacks and runs
 itself. The engine:
 
 - 36-bit "ghost square" bitboards (neighbours are +-4 and +-5 bits), compulsory
